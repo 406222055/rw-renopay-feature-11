@@ -56,6 +56,16 @@
               <label>预计完工<input name="expectedEndDate" type="date" required /></label>
               <label class="span-2">风险备注<textarea name="risk" rows="2" placeholder="如：隐蔽工程、延期风险、材料等待"></textarea></label>
             </div>
+            <div class="plan-section">
+              <div class="panel-head" style="margin: 14px 0 10px;">
+                <div>
+                  <h3 style="margin:0;">付款计划</h3>
+                  <p style="margin:4px 0 0;color:var(--muted);font-size:13px;">按项目录入各期付款计划，实际付款将自动匹配对应期次。</p>
+                </div>
+                <button type="button" id="addPlanRowBtn" class="secondary-btn">新增期次</button>
+              </div>
+              <div id="planRows" class="plan-rows"></div>
+            </div>
             <div class="form-actions">
               <button type="button" class="ghost-btn" data-close-project>取消</button>
               <button type="submit" class="primary-btn">保存项目</button>
@@ -87,6 +97,7 @@
               <button class="tab active" data-tab="stages">施工节点</button>
               <button class="tab" data-tab="inspection">验收登记</button>
               <button class="tab" data-tab="payment">付款登记</button>
+              <button class="tab" data-tab="plans">付款计划</button>
               <button class="tab" data-tab="records">记录</button>
             </nav>
 
@@ -126,10 +137,11 @@
             <section class="tab-panel hidden" data-panel="payment">
               <div class="panel-head">
                 <h3>付款登记</h3>
-                <p>只有验收通过的节点可以登记付款，付款不能超过节点金额。</p>
+                <p>只有验收通过的节点可以登记付款，付款不能超过节点金额。可选择匹配的计划期次。</p>
               </div>
               <form id="paymentForm" class="inline-form">
                 <label>付款节点<select name="stageId" required></select></label>
+                <label>匹配计划期次<select name="planId"><option value="">自动匹配 / 不匹配</option></select></label>
                 <label>款项类型<input name="type" required placeholder="首期款 / 阶段款 / 尾款" /></label>
                 <label>付款金额<input name="amount" type="number" min="1" required placeholder="元" /></label>
                 <label>付款人<input name="payer" required placeholder="业主或代付人" /></label>
@@ -138,6 +150,33 @@
                 <label class="wide">备注<input name="note" placeholder="付款凭证、说明" /></label>
                 <button type="submit" class="primary-btn">登记付款</button>
               </form>
+            </section>
+
+            <section class="tab-panel hidden" data-panel="plans">
+              <div class="panel-head">
+                <div>
+                  <h3>付款计划与执行</h3>
+                  <p>查看各期付款计划、已付金额、差额对比；逾期未付将标红提示。</p>
+                </div>
+                <button id="planToggle" class="secondary-btn">新增计划期次</button>
+              </div>
+              <form id="planForm" class="inline-form hidden">
+                <label>期次<input name="periodNo" type="number" min="1" required placeholder="1, 2, 3..." /></label>
+                <label>关联节点<select name="stageId"><option value="">不关联具体节点</option></select></label>
+                <label>节点名称<input name="stageTitle" placeholder="如：水电验收后" /></label>
+                <label>计划金额<input name="planAmount" type="number" min="1" required placeholder="元" /></label>
+                <label>预计付款日期<input name="expectedPayDate" type="date" required /></label>
+                <label class="wide">备注<input name="note" placeholder="付款条件说明" /></label>
+                <button type="submit" class="primary-btn">保存计划</button>
+              </form>
+              <div id="planList" class="plan-list"></div>
+              <div id="unmatchedPaymentsSection" class="unmatched-section" style="margin-top:18px;">
+                <div class="panel-head">
+                  <h3 style="margin:0;">未匹配计划的历史付款</h3>
+                  <span class="chip">兼容旧项目</span>
+                </div>
+                <div id="unmatchedPaymentRecords" class="record-list" style="margin-top:10px;"></div>
+              </div>
             </section>
 
             <section class="tab-panel hidden" data-panel="records">

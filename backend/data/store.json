@@ -35,6 +35,52 @@
       "createdAt": "2026-05-19T10:30:00.000Z"
     }
   ],
+  "paymentPlans": [
+    {
+      "id": "pp-1001-1",
+      "projectId": "p-1001",
+      "periodNo": 1,
+      "stageId": "s-1001-1",
+      "stageTitle": "拆改与垃圾清运",
+      "planAmount": 42000,
+      "expectedPayDate": "2026-06-03",
+      "note": "合同签订后支付首期款 25%",
+      "createdAt": "2026-06-03T09:00:00.000Z"
+    },
+    {
+      "id": "pp-1001-2",
+      "projectId": "p-1001",
+      "periodNo": 2,
+      "stageId": "s-1001-2",
+      "stageTitle": "水电隐蔽工程",
+      "planAmount": 42000,
+      "expectedPayDate": "2026-06-22",
+      "note": "水电验收通过后支付二期款 25%",
+      "createdAt": "2026-06-03T09:00:00.000Z"
+    },
+    {
+      "id": "pp-1001-3",
+      "projectId": "p-1001",
+      "periodNo": 3,
+      "stageId": "s-1001-3",
+      "stageTitle": "泥木基础施工",
+      "planAmount": 50400,
+      "expectedPayDate": "2026-07-20",
+      "note": "泥木验收通过后支付三期款 30%",
+      "createdAt": "2026-06-03T09:00:00.000Z"
+    },
+    {
+      "id": "pp-1001-4",
+      "projectId": "p-1001",
+      "periodNo": 4,
+      "stageId": null,
+      "stageTitle": "整体竣工验收",
+      "planAmount": 33600,
+      "expectedPayDate": "2026-08-30",
+      "note": "竣工验收后支付尾款 20%",
+      "createdAt": "2026-06-03T09:00:00.000Z"
+    }
+  ],
   "stages": [
     {
       "id": "s-1001-1",
@@ -63,13 +109,13 @@
       "planStart": "2026-06-09",
       "planEnd": "2026-06-21",
       "amount": 42000,
-      "status": "inspection",
+      "status": "doing",
       "progress": 65,
       "note": "厨房和主卫布线完成，待压力测试",
       "evidence": [
         "水管走向图"
       ],
-      "updatedAt": "2026-06-16T14:52:19.295Z"
+      "updatedAt": "2026-06-15T15:00:00.000Z"
     },
     {
       "id": "s-1001-3",
@@ -151,6 +197,7 @@
       "id": "pay-1001",
       "projectId": "p-1001",
       "stageId": "s-1001-1",
+      "planId": "pp-1001-1",
       "type": "首期款",
       "amount": 42000,
       "payer": "林女士",
@@ -163,6 +210,7 @@
       "id": "pay-1002",
       "projectId": "p-1002",
       "stageId": "s-1002-1",
+      "planId": null,
       "type": "阶段款",
       "amount": 53200,
       "payer": "陈先生",
@@ -173,12 +221,6 @@
     }
   ],
   "activities": [
-    {
-      "id": "act-mqgrgpun-g1ud6",
-      "projectId": "p-1001",
-      "text": "更新节点：水电隐蔽工程",
-      "createdAt": "2026-06-16T14:52:19.295Z"
-    },
     {
       "id": "a-1001",
       "projectId": "p-1002",

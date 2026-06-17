@@ -48,10 +48,26 @@ CREATE TABLE stage_inspections (
   CONSTRAINT fk_inspection_stage FOREIGN KEY (stage_id) REFERENCES renovation_stages(id)
 );
 
+CREATE TABLE payment_plans (
+  id VARCHAR(40) PRIMARY KEY,
+  project_id VARCHAR(40) NOT NULL,
+  period_no INTEGER NOT NULL,
+  stage_id VARCHAR(40),
+  stage_title VARCHAR(100),
+  plan_amount DECIMAL(12, 2) NOT NULL CHECK (plan_amount > 0),
+  expected_pay_date DATE NOT NULL,
+  note TEXT,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_plan_project FOREIGN KEY (project_id) REFERENCES renovation_projects(id),
+  CONSTRAINT fk_plan_stage FOREIGN KEY (stage_id) REFERENCES renovation_stages(id),
+  CONSTRAINT uk_plan_period UNIQUE (project_id, period_no)
+);
+
 CREATE TABLE stage_payments (
   id VARCHAR(40) PRIMARY KEY,
   project_id VARCHAR(40) NOT NULL,
   stage_id VARCHAR(40) NOT NULL,
+  plan_id VARCHAR(40),
   payment_type VARCHAR(40) NOT NULL,
   amount DECIMAL(12, 2) NOT NULL CHECK (amount > 0),
   payer VARCHAR(40) NOT NULL,
@@ -60,7 +76,8 @@ CREATE TABLE stage_payments (
   note TEXT,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_payment_project FOREIGN KEY (project_id) REFERENCES renovation_projects(id),
-  CONSTRAINT fk_payment_stage FOREIGN KEY (stage_id) REFERENCES renovation_stages(id)
+  CONSTRAINT fk_payment_stage FOREIGN KEY (stage_id) REFERENCES renovation_stages(id),
+  CONSTRAINT fk_payment_plan FOREIGN KEY (plan_id) REFERENCES payment_plans(id)
 );
 
 CREATE TABLE project_activities (
@@ -77,6 +94,9 @@ CREATE INDEX idx_stages_project_status ON renovation_stages(project_id, status);
 CREATE INDEX idx_stages_plan_end ON renovation_stages(plan_end);
 CREATE INDEX idx_inspections_project ON stage_inspections(project_id, created_at);
 CREATE INDEX idx_payments_project ON stage_payments(project_id, paid_at);
+CREATE INDEX idx_payments_plan ON stage_payments(plan_id);
+CREATE INDEX idx_plans_project ON payment_plans(project_id, period_no);
+CREATE INDEX idx_plans_expected ON payment_plans(expected_pay_date);
 CREATE INDEX idx_activities_project_time ON project_activities(project_id, created_at);
 
 INSERT INTO renovation_projects (
@@ -102,11 +122,19 @@ INSERT INTO stage_inspections (
 ('i-1001', 'p-1001', 's-1001-1', 'passed', '王监理', '2026-06-08', '无结构安全问题，垃圾清运完成', NULL),
 ('i-1002', 'p-1002', 's-1002-2', 'rework', '王监理', '2026-06-15', '玄关柜门缝不均，厨房吊柜一处收口不齐', '2026-06-18');
 
-INSERT INTO stage_payments (
-  id, project_id, stage_id, payment_type, amount, payer, paid_at, method, note
+INSERT INTO payment_plans (
+  id, project_id, period_no, stage_id, stage_title, plan_amount, expected_pay_date, note
 ) VALUES
-('pay-1001', 'p-1001', 's-1001-1', '首期款', 42000.00, '林女士', '2026-06-03', '银行转账', '合同签订后支付 25%'),
-('pay-1002', 'p-1002', 's-1002-1', '阶段款', 53200.00, '陈先生', '2026-06-06', '微信支付', '墙面阶段验收后支付');
+('pp-1001-1', 'p-1001', 1, 's-1001-1', '拆改与垃圾清运', 42000.00, '2026-06-03', '合同签订后支付首期款 25%'),
+('pp-1001-2', 'p-1001', 2, 's-1001-2', '水电隐蔽工程', 42000.00, '2026-06-22', '水电验收通过后支付二期款 25%'),
+('pp-1001-3', 'p-1001', 3, 's-1001-3', '泥木基础施工', 50400.00, '2026-07-20', '泥木验收通过后支付三期款 30%'),
+('pp-1001-4', 'p-1001', 4, NULL, '整体竣工验收', 33600.00, '2026-08-30', '竣工验收后支付尾款 20%');
+
+INSERT INTO stage_payments (
+  id, project_id, stage_id, plan_id, payment_type, amount, payer, paid_at, method, note
+) VALUES
+('pay-1001', 'p-1001', 's-1001-1', 'pp-1001-1', '首期款', 42000.00, '林女士', '2026-06-03', '银行转账', '合同签订后支付 25%'),
+('pay-1002', 'p-1002', 's-1002-1', NULL, '阶段款', 53200.00, '陈先生', '2026-06-06', '微信支付', '墙面阶段验收后支付');
 
 INSERT INTO project_activities (id, project_id, activity_text, created_at) VALUES
 ('a-1001', 'p-1002', '定制柜安装验收退回，需 6 月 18 日前整改', '2026-06-15 18:20:00'),

@@ -65,6 +65,52 @@ const seed = {
       createdAt: '2026-05-19T10:30:00.000Z'
     }
   ],
+  paymentPlans: [
+    {
+      id: 'pp-1001-1',
+      projectId: 'p-1001',
+      periodNo: 1,
+      stageId: 's-1001-1',
+      stageTitle: '拆改与垃圾清运',
+      planAmount: 42000,
+      expectedPayDate: '2026-06-03',
+      note: '合同签订后支付首期款 25%',
+      createdAt: '2026-06-03T09:00:00.000Z'
+    },
+    {
+      id: 'pp-1001-2',
+      projectId: 'p-1001',
+      periodNo: 2,
+      stageId: 's-1001-2',
+      stageTitle: '水电隐蔽工程',
+      planAmount: 42000,
+      expectedPayDate: '2026-06-22',
+      note: '水电验收通过后支付二期款 25%',
+      createdAt: '2026-06-03T09:00:00.000Z'
+    },
+    {
+      id: 'pp-1001-3',
+      projectId: 'p-1001',
+      periodNo: 3,
+      stageId: 's-1001-3',
+      stageTitle: '泥木基础施工',
+      planAmount: 50400,
+      expectedPayDate: '2026-07-20',
+      note: '泥木验收通过后支付三期款 30%',
+      createdAt: '2026-06-03T09:00:00.000Z'
+    },
+    {
+      id: 'pp-1001-4',
+      projectId: 'p-1001',
+      periodNo: 4,
+      stageId: null,
+      stageTitle: '整体竣工验收',
+      planAmount: 33600,
+      expectedPayDate: '2026-08-30',
+      note: '竣工验收后支付尾款 20%',
+      createdAt: '2026-06-03T09:00:00.000Z'
+    }
+  ],
   stages: [
     {
       id: 's-1001-1',
@@ -171,6 +217,7 @@ const seed = {
       id: 'pay-1001',
       projectId: 'p-1001',
       stageId: 's-1001-1',
+      planId: 'pp-1001-1',
       type: '首期款',
       amount: 42000,
       payer: '林女士',
@@ -183,6 +230,7 @@ const seed = {
       id: 'pay-1002',
       projectId: 'p-1002',
       stageId: 's-1002-1',
+      planId: null,
       type: '阶段款',
       amount: 53200,
       payer: '陈先生',
@@ -292,6 +340,8 @@ function projectDto(store, project) {
   const stages = store.stages.filter(stage => stage.projectId === project.id).sort(stageSort);
   const inspections = store.inspections.filter(item => item.projectId === project.id);
   const payments = store.payments.filter(item => item.projectId === project.id);
+  const plans = (store.paymentPlans || []).filter(item => item.projectId === project.id)
+    .sort((a, b) => Number(a.periodNo || 0) - Number(b.periodNo || 0));
   const paidAmount = payments.reduce((sum, item) => sum + money(item.amount), 0);
   const acceptedAmount = stages
     .filter(stage => ['accepted', 'paid'].includes(stage.status))
@@ -300,6 +350,33 @@ function projectDto(store, project) {
     ? Math.round(stages.reduce((sum, stage) => sum + clampProgress(stage.progress), 0) / stages.length)
     : 0;
   const status = deriveProjectStatus(project, store.stages);
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const plansWithMatch = plans.map(plan => {
+    const planPayments = payments.filter(p => p.planId === plan.id);
+    const actualPaid = planPayments.reduce((sum, p) => sum + money(p.amount), 0);
+    const isCompleted = actualPaid >= money(plan.planAmount) && actualPaid > 0;
+    const expectedDate = plan.expectedPayDate ? new Date(plan.expectedPayDate) : null;
+    const isOverdue = !isCompleted && expectedDate && expectedDate < today;
+    return {
+      ...plan,
+      actualPaid,
+      difference: money(plan.planAmount) - actualPaid,
+      isCompleted,
+      isOverdue,
+      matchedPayments: planPayments
+    };
+  });
+
+  const unmatchedPayments = payments.filter(p => !p.planId);
+  const totalPlannedAmount = plansWithMatch.reduce((sum, p) => sum + money(p.planAmount), 0);
+  const overduePlanCount = plansWithMatch.filter(p => p.isOverdue).length;
+  const pendingPlanAmount = plansWithMatch
+    .filter(p => !p.isCompleted)
+    .reduce((sum, p) => sum + money(p.difference), 0);
+
   return {
     ...project,
     status,
@@ -313,7 +390,12 @@ function projectDto(store, project) {
     reworkCount: inspections.filter(item => item.result === 'rework').length,
     stages,
     inspections,
-    payments
+    payments,
+    paymentPlans: plansWithMatch,
+    unmatchedPayments,
+    totalPlannedAmount,
+    overduePlanCount,
+    pendingPlanAmount
   };
 }
 
@@ -322,10 +404,14 @@ function dashboard(store) {
   const totalContract = projects.reduce((sum, item) => sum + money(item.contractAmount), 0);
   const totalPaid = projects.reduce((sum, item) => sum + money(item.paidAmount), 0);
   const stageTotal = store.stages.length;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
   const overdueStages = store.stages.filter(stage => {
-    const overdue = stage.planEnd && new Date(stage.planEnd) < new Date('2026-06-16T00:00:00.000Z');
+    const overdue = stage.planEnd && new Date(stage.planEnd) < today;
     return overdue && !['accepted', 'paid'].includes(stage.status);
   });
+  const plannedUnpaidAmount = projects.reduce((sum, item) => sum + money(item.pendingPlanAmount), 0);
+  const overduePlanCount = projects.reduce((sum, item) => sum + (item.overduePlanCount || 0), 0);
   return {
     totalProjects: projects.length,
     runningProjects: projects.filter(item => ['running', 'inspection'].includes(item.status)).length,
@@ -340,7 +426,9 @@ function dashboard(store) {
     paidStageRate: stageTotal
       ? Math.round((store.stages.filter(stage => stage.status === 'paid').length / stageTotal) * 100)
       : 0,
-    overdueStages: overdueStages.length
+    overdueStages: overdueStages.length,
+    plannedUnpaidAmount,
+    overduePlanCount
   };
 }
 
@@ -383,6 +471,18 @@ function validatePayment(payload) {
   const missing = required.filter(key => normalizeText(payload[key]) === '');
   if (missing.length) return `缺少必填字段：${missing.join(', ')}`;
   if (money(payload.amount) <= 0) return '付款金额必须大于 0';
+  return '';
+}
+
+function validatePaymentPlan(payload) {
+  const required = ['projectId', 'periodNo', 'planAmount', 'expectedPayDate'];
+  const missing = required.filter(key => {
+    if (key === 'stageId') return false;
+    return normalizeText(payload[key]) === '';
+  });
+  if (missing.length) return `缺少必填字段：${missing.join(', ')}`;
+  if (money(payload.planAmount) <= 0) return '计划金额必须大于 0';
+  if (!Number.isFinite(Number(payload.periodNo)) || Number(payload.periodNo) < 1) return '期次必须为正整数';
   return '';
 }
 
@@ -442,9 +542,102 @@ async function handleApi(req, res, url) {
       createdAt: new Date().toISOString()
     };
     store.projects.unshift(project);
+
+    if (Array.isArray(payload.paymentPlans) && payload.paymentPlans.length > 0) {
+      if (!store.paymentPlans) store.paymentPlans = [];
+      payload.paymentPlans.forEach((plan, idx) => {
+        const stage = store.stages.find(s => s.id === plan.stageId && s.projectId === project.id);
+        store.paymentPlans.push({
+          id: createId('pp'),
+          projectId: project.id,
+          periodNo: Number(plan.periodNo) || idx + 1,
+          stageId: normalizeText(plan.stageId) || null,
+          stageTitle: normalizeText(plan.stageTitle) || (stage ? stage.title : ''),
+          planAmount: money(plan.planAmount),
+          expectedPayDate: normalizeText(plan.expectedPayDate),
+          note: normalizeText(plan.note),
+          createdAt: new Date().toISOString()
+        });
+      });
+    }
+
     addActivity(store, project.id, `新建项目：${project.name}`);
     writeStore(store);
     send(res, 201, projectDto(store, project));
+    return;
+  }
+
+  if (method === 'GET' && parts[0] === 'api' && parts[1] === 'payment-plans') {
+    const projectId = url.searchParams.get('projectId');
+    let plans = store.paymentPlans || [];
+    if (projectId) plans = plans.filter(p => p.projectId === projectId);
+    send(res, 200, plans);
+    return;
+  }
+
+  if (method === 'POST' && url.pathname === '/api/payment-plans') {
+    const payload = await readBody(req);
+    const error = validatePaymentPlan(payload);
+    if (error) return send(res, 400, { error });
+    const project = store.projects.find(item => item.id === payload.projectId);
+    if (!project) return send(res, 404, { error: '项目不存在' });
+    if (!store.paymentPlans) store.paymentPlans = [];
+    const stage = payload.stageId ? store.stages.find(s => s.id === payload.stageId && s.projectId === payload.projectId) : null;
+    const plan = {
+      id: createId('pp'),
+      projectId: project.id,
+      periodNo: Number(payload.periodNo),
+      stageId: normalizeText(payload.stageId) || null,
+      stageTitle: normalizeText(payload.stageTitle) || (stage ? stage.title : ''),
+      planAmount: money(payload.planAmount),
+      expectedPayDate: normalizeText(payload.expectedPayDate),
+      note: normalizeText(payload.note),
+      createdAt: new Date().toISOString()
+    };
+    store.paymentPlans.push(plan);
+    addActivity(store, project.id, `新增付款计划：第${plan.periodNo}期 ${yuan(plan.planAmount)}元`);
+    writeStore(store);
+    send(res, 201, projectDto(store, project));
+    return;
+  }
+
+  if (method === 'PATCH' && parts[0] === 'api' && parts[1] === 'payment-plans' && parts[2]) {
+    const payload = await readBody(req);
+    if (!store.paymentPlans) store.paymentPlans = [];
+    const plan = store.paymentPlans.find(item => item.id === parts[2]);
+    if (!plan) return notFound(res);
+    if (payload.periodNo !== undefined) plan.periodNo = Number(payload.periodNo);
+    if (payload.stageId !== undefined) {
+      plan.stageId = normalizeText(payload.stageId) || null;
+      if (plan.stageId) {
+        const stage = store.stages.find(s => s.id === plan.stageId && s.projectId === plan.projectId);
+        if (stage) plan.stageTitle = stage.title;
+      }
+    }
+    if (payload.stageTitle !== undefined) plan.stageTitle = normalizeText(payload.stageTitle);
+    if (payload.planAmount !== undefined) plan.planAmount = money(payload.planAmount);
+    if (payload.expectedPayDate !== undefined) plan.expectedPayDate = normalizeText(payload.expectedPayDate);
+    if (payload.note !== undefined) plan.note = normalizeText(payload.note);
+    const project = store.projects.find(item => item.id === plan.projectId);
+    addActivity(store, plan.projectId, `更新付款计划：第${plan.periodNo}期`);
+    writeStore(store);
+    send(res, 200, projectDto(store, project));
+    return;
+  }
+
+  if (method === 'DELETE' && parts[0] === 'api' && parts[1] === 'payment-plans' && parts[2]) {
+    if (!store.paymentPlans) store.paymentPlans = [];
+    const planIndex = store.paymentPlans.findIndex(item => item.id === parts[2]);
+    if (planIndex === -1) return notFound(res);
+    const plan = store.paymentPlans[planIndex];
+    const project = store.projects.find(item => item.id === plan.projectId);
+    store.payments.forEach(p => {
+      if (p.planId === plan.id) p.planId = null;
+    });
+    store.paymentPlans.splice(planIndex, 1);
+    addActivity(store, plan.projectId, `删除付款计划：第${plan.periodNo}期`);
+    writeStore(store);
+    send(res, 200, projectDto(store, project));
     return;
   }
 
@@ -556,10 +749,37 @@ async function handleApi(req, res, url) {
     if (paidForStage + money(payload.amount) > money(stage.amount)) {
       return send(res, 409, { error: '付款金额超过该节点可付金额' });
     }
+
+    let planId = normalizeText(payload.planId) || null;
+    if (!planId && !store.paymentPlans) store.paymentPlans = [];
+    if (!planId && store.paymentPlans) {
+      const candidatePlans = store.paymentPlans.filter(p =>
+        p.projectId === project.id &&
+        (!p.stageId || p.stageId === stage.id) &&
+        store.payments.filter(pay => pay.planId === p.id)
+          .reduce((sum, pay) => sum + money(pay.amount), 0) < money(p.planAmount)
+      );
+      if (candidatePlans.length === 1) {
+        planId = candidatePlans[0].id;
+      }
+    }
+    if (planId && store.paymentPlans) {
+      const plan = store.paymentPlans.find(p => p.id === planId);
+      if (plan) {
+        const planPaid = store.payments
+          .filter(pay => pay.planId === plan.id)
+          .reduce((sum, pay) => sum + money(pay.amount), 0);
+        if (planPaid + money(payload.amount) > money(plan.planAmount)) {
+          return send(res, 409, { error: `付款金额超过该计划期次可付金额（剩余 ${yuan(money(plan.planAmount) - planPaid)} 元）` });
+        }
+      }
+    }
+
     const payment = {
       id: createId('pay'),
       projectId: project.id,
       stageId: stage.id,
+      planId,
       type: normalizeText(payload.type),
       amount: money(payload.amount),
       payer: normalizeText(payload.payer),
@@ -575,7 +795,10 @@ async function handleApi(req, res, url) {
       stage.progress = 100;
       stage.updatedAt = new Date().toISOString();
     }
-    addActivity(store, project.id, `登记付款 ${payment.amount} 元：${stage.title}`);
+    const planText = planId && store.paymentPlans
+      ? (store.paymentPlans.find(p => p.id === planId)?.periodNo ? `（匹配第${store.paymentPlans.find(p => p.id === planId).periodNo}期）` : '')
+      : '';
+    addActivity(store, project.id, `登记付款 ${payment.amount} 元：${stage.title}${planText}`);
     writeStore(store);
     send(res, 201, projectDto(store, project));
     return;

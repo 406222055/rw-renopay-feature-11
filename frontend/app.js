@@ -5,7 +5,8 @@ const state = {
   filters: {
     status: 'all',
     keyword: ''
-  }
+  },
+  newProjectPlans: []
 };
 
 const els = {
@@ -28,7 +29,14 @@ const els = {
   projectForm: document.querySelector('#projectForm'),
   stageForm: document.querySelector('#stageForm'),
   inspectionForm: document.querySelector('#inspectionForm'),
-  paymentForm: document.querySelector('#paymentForm')
+  paymentForm: document.querySelector('#paymentForm'),
+  planRows: document.querySelector('#planRows'),
+  addPlanRowBtn: document.querySelector('#addPlanRowBtn'),
+  planToggle: document.querySelector('#planToggle'),
+  planForm: document.querySelector('#planForm'),
+  planList: document.querySelector('#planList'),
+  unmatchedPaymentRecords: document.querySelector('#unmatchedPaymentRecords'),
+  unmatchedPaymentsSection: document.querySelector('#unmatchedPaymentsSection')
 };
 
 const stageStatus = {
@@ -122,15 +130,17 @@ async function loadAll(keepSelection = true) {
 function renderDashboard() {
   const d = state.dashboard;
   const stats = [
-    ['项目总数', d.totalProjects],
-    ['施工中', d.runningProjects],
-    ['待验收节点', d.pendingInspection],
-    ['整改次数', d.reworkCount],
-    ['已收款', `${yuan(d.totalPaid)} 元`],
-    ['未收款', `${yuan(d.outstandingAmount)} 元`]
+    ['项目总数', d.totalProjects, false],
+    ['施工中', d.runningProjects, false],
+    ['待验收节点', d.pendingInspection, false],
+    ['整改次数', d.reworkCount, false],
+    ['已收款', `${yuan(d.totalPaid)} 元`, false],
+    ['未收款', `${yuan(d.outstandingAmount)} 元`, false],
+    ['计划未付款项', `${yuan(d.plannedUnpaidAmount)} 元`, d.plannedUnpaidAmount > 0],
+    ['逾期计划期次', d.overduePlanCount, d.overduePlanCount > 0]
   ];
-  els.statsGrid.innerHTML = stats.map(([label, value]) => `
-    <article class="stat">
+  els.statsGrid.innerHTML = stats.map(([label, value, isDanger]) => `
+    <article class="stat ${isDanger ? 'danger' : ''}">
       <span>${label}</span>
       <strong>${value}</strong>
     </article>
@@ -156,6 +166,7 @@ function renderProjects() {
         <span>合同 ${yuan(project.contractAmount)} 元</span>
         <span>已收 ${yuan(project.paidAmount)} 元</span>
       </div>
+      ${project.overduePlanCount > 0 ? `<div class="project-foot"><span class="danger">⚠ ${project.overduePlanCount} 期付款已逾期</span></div>` : ''}
     </button>
   `).join('');
 }
@@ -178,6 +189,8 @@ function renderDetail() {
   els.detailMetrics.innerHTML = [
     ['合同金额', `${yuan(project.contractAmount)} 元`],
     ['已收款', `${yuan(project.paidAmount)} 元`],
+    ['计划总额', `${yuan(project.totalPlannedAmount || 0)} 元`],
+    ['计划待付', `${yuan(project.pendingPlanAmount || 0)} 元`],
     ['已验收产值', `${yuan(project.acceptedAmount)} 元`],
     ['整体进度', `${project.progress}%`]
   ].map(([label, value]) => `
@@ -190,6 +203,8 @@ function renderDetail() {
   renderStages(project);
   renderSelectOptions(project);
   renderRecords(project);
+  renderPlanList(project);
+  renderPlanFormOptions(project);
 }
 
 function renderStages(project) {
@@ -237,6 +252,19 @@ function renderSelectOptions(project) {
   const payableOptions = payableStages.map(stage => `<option value="${stage.id}">${stage.sequence}. ${escapeHtml(stage.title)}（可付 ${yuan(stage.amount)} 元）</option>`).join('');
   els.inspectionForm.stageId.innerHTML = stageOptions || '<option value="">暂无节点</option>';
   els.paymentForm.stageId.innerHTML = payableOptions || '<option value="">暂无可付款节点</option>';
+
+  const pendingPlans = (project.paymentPlans || []).filter(p => !p.isCompleted);
+  const planOptions = pendingPlans.map(plan => {
+    const remaining = yuan(Number(plan.planAmount) - Number(plan.actualPaid || 0));
+    return `<option value="${plan.id}">第${plan.periodNo}期 · ${escapeHtml(plan.stageTitle || '未关联节点')}（剩 ${remaining} 元）</option>`;
+  }).join('');
+  els.paymentForm.planId.innerHTML = '<option value="">自动匹配 / 不匹配</option>' + planOptions;
+}
+
+function renderPlanFormOptions(project) {
+  const allStages = project.stages;
+  const stageOptions = allStages.map(stage => `<option value="${stage.id}">${stage.sequence}. ${escapeHtml(stage.title)}</option>`).join('');
+  els.planForm.stageId.innerHTML = '<option value="">不关联具体节点</option>' + stageOptions;
 }
 
 function renderRecords(project) {
@@ -259,10 +287,11 @@ function renderRecords(project) {
   els.paymentRecords.innerHTML = project.payments.length
     ? project.payments.map(item => {
       const stage = project.stages.find(s => s.id === item.stageId);
+      const plan = (project.paymentPlans || []).find(p => p.id === item.planId);
       return `
         <article class="record">
           <strong>${escapeHtml(item.type)} · ${yuan(item.amount)} 元</strong>
-          <p>${escapeHtml(stage?.title || '未知节点')} · ${escapeHtml(item.note || '无备注')}</p>
+          <p>${escapeHtml(stage?.title || '未知节点')} · ${plan ? `匹配第${plan.periodNo}期计划` : '未匹配计划'} · ${escapeHtml(item.note || '无备注')}</p>
           <div class="record-meta">
             <span>${escapeHtml(item.payer)} · ${escapeHtml(item.method)}</span>
             <span>${dateText(item.paidAt)}</span>
@@ -271,6 +300,123 @@ function renderRecords(project) {
       `;
     }).join('')
     : '<div class="record"><p>暂无付款记录</p></div>';
+}
+
+function renderPlanList(project) {
+  const plans = project.paymentPlans || [];
+  if (!plans.length) {
+    els.planList.innerHTML = '<div class="empty" style="min-height:200px;"><p>还没有付款计划，点击"新增计划期次"录入</p></div>';
+  } else {
+    els.planList.innerHTML = plans.map(plan => {
+      const statusClass = plan.isCompleted ? 'completed' : (plan.isOverdue ? 'overdue' : 'pending');
+      const statusText = plan.isCompleted ? '已完成' : (plan.isOverdue ? '已逾期' : '待付款');
+      const diffClass = plan.difference > 0 ? 'diff-positive' : 'diff-zero';
+      return `
+        <article class="plan-card ${statusClass}">
+          <div class="plan-head">
+            <div>
+              <h4>第${plan.periodNo}期 · ${escapeHtml(plan.stageTitle || '未关联节点')}</h4>
+              <p style="margin:4px 0 0;color:var(--muted);font-size:13px;">${escapeHtml(plan.note || '无备注')}</p>
+            </div>
+            <span class="plan-status ${statusClass}">${statusText}</span>
+          </div>
+          <div class="plan-grid">
+            <div><span>关联节点</span><strong>${escapeHtml(plan.stageTitle || '不关联')}</strong></div>
+            <div><span>计划金额</span><strong>${yuan(plan.planAmount)} 元</strong></div>
+            <div><span>已付款</span><strong>${yuan(plan.actualPaid)} 元</strong></div>
+            <div><span>差额</span><strong class="${diffClass}">${yuan(plan.difference)} 元</strong></div>
+            <div><span>预计付款</span><strong>${plan.isOverdue ? `<span class="danger">${dateText(plan.expectedPayDate)}</span>` : dateText(plan.expectedPayDate)}</strong></div>
+          </div>
+          ${plan.matchedPayments && plan.matchedPayments.length ? `
+            <div class="plan-matched">
+              <h5>已匹配付款记录（${plan.matchedPayments.length} 笔）</h5>
+              ${plan.matchedPayments.map(p => `
+                <div class="record">
+                  <strong>${escapeHtml(p.type)} · ${yuan(p.amount)} 元</strong>
+                  <div class="record-meta">
+                    <span>${escapeHtml(p.payer)} · ${escapeHtml(p.method)}</span>
+                    <span>${dateText(p.paidAt)}</span>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+          <div class="plan-actions">
+            <button class="ghost-btn" data-delete-plan="${plan.id}">删除</button>
+          </div>
+        </article>
+      `;
+    }).join('');
+  }
+
+  const unmatched = project.unmatchedPayments || [];
+  if (unmatched.length) {
+    els.unmatchedPaymentsSection.classList.remove('hidden');
+    els.unmatchedPaymentRecords.innerHTML = unmatched.map(item => {
+      const stage = project.stages.find(s => s.id === item.stageId);
+      return `
+        <article class="record">
+          <strong>${escapeHtml(item.type)} · ${yuan(item.amount)} 元</strong>
+          <p>${escapeHtml(stage?.title || '未知节点')} · 历史付款，未匹配计划 · ${escapeHtml(item.note || '无备注')}</p>
+          <div class="record-meta">
+            <span>${escapeHtml(item.payer)} · ${escapeHtml(item.method)}</span>
+            <span>${dateText(item.paidAt)}</span>
+          </div>
+        </article>
+      `;
+    }).join('');
+  } else {
+    els.unmatchedPaymentsSection.classList.add('hidden');
+  }
+}
+
+function renderNewProjectPlanRows() {
+  if (!state.newProjectPlans.length) {
+    els.planRows.innerHTML = '<p style="margin:0;color:var(--muted);font-size:13px;">暂无计划期次，点击右侧"新增期次"按钮添加</p>';
+    return;
+  }
+  els.planRows.innerHTML = state.newProjectPlans.map((plan, idx) => `
+    <div class="plan-row" data-plan-idx="${idx}">
+      <label>期次
+        <input type="number" min="1" name="periodNo" value="${plan.periodNo}" placeholder="期次" />
+      </label>
+      <label>节点/事项名称
+        <input type="text" name="stageTitle" value="${escapeHtml(plan.stageTitle || '')}" placeholder="如：水电验收后" />
+      </label>
+      <label>备注
+        <input type="text" name="note" value="${escapeHtml(plan.note || '')}" placeholder="付款条件说明" />
+      </label>
+      <label>计划金额
+        <input type="number" min="1" name="planAmount" value="${plan.planAmount || ''}" placeholder="元" />
+      </label>
+      <label>预计付款日期
+        <input type="date" name="expectedPayDate" value="${plan.expectedPayDate || ''}" />
+      </label>
+      <button type="button" class="remove-btn" data-remove-plan="${idx}">×</button>
+    </div>
+  `).join('');
+}
+
+function collectNewProjectPlans() {
+  const rows = els.planRows.querySelectorAll('.plan-row');
+  const collected = [];
+  rows.forEach(row => {
+    const inputs = row.querySelectorAll('input');
+    const data = {};
+    inputs.forEach(input => {
+      data[input.name] = input.value;
+    });
+    if (data.planAmount && data.expectedPayDate) {
+      collected.push({
+        periodNo: Number(data.periodNo) || collected.length + 1,
+        stageTitle: data.stageTitle || '',
+        note: data.note || '',
+        planAmount: Number(data.planAmount),
+        expectedPayDate: data.expectedPayDate
+      });
+    }
+  });
+  return collected;
 }
 
 function renderActivities(activities) {
@@ -310,6 +456,10 @@ document.querySelector('#refreshBtn').addEventListener('click', () => {
 
 document.querySelector('#newProjectToggle').addEventListener('click', () => {
   els.projectForm.classList.toggle('hidden');
+  state.newProjectPlans = [
+    { periodNo: 1, stageTitle: '首期款（合同签订）', planAmount: '', expectedPayDate: '', note: '' }
+  ];
+  renderNewProjectPlanRows();
   setDefaultDates();
 });
 
@@ -320,6 +470,40 @@ document.querySelector('[data-close-project]').addEventListener('click', () => {
 document.querySelector('#stageToggle').addEventListener('click', () => {
   els.stageForm.classList.toggle('hidden');
   setDefaultDates();
+});
+
+document.querySelector('#planToggle').addEventListener('click', () => {
+  els.planForm.classList.toggle('hidden');
+  if (!els.planForm.classList.contains('hidden')) {
+    const project = state.currentProject;
+    if (project) {
+      const nextNo = (project.paymentPlans || []).length + 1;
+      els.planForm.periodNo.value = nextNo;
+    }
+    setDefaultDates();
+  }
+});
+
+els.addPlanRowBtn.addEventListener('click', () => {
+  const nextNo = state.newProjectPlans.length + 1;
+  state.newProjectPlans.push({
+    periodNo: nextNo,
+    stageTitle: '',
+    planAmount: '',
+    expectedPayDate: '',
+    note: ''
+  });
+  renderNewProjectPlanRows();
+  setDefaultDates();
+});
+
+els.planRows.addEventListener('click', event => {
+  const btn = event.target.closest('[data-remove-plan]');
+  if (!btn) return;
+  const idx = Number(btn.dataset.removePlan);
+  state.newProjectPlans.splice(idx, 1);
+  state.newProjectPlans.forEach((p, i) => { p.periodNo = i + 1; });
+  renderNewProjectPlanRows();
 });
 
 els.keywordInput.addEventListener('input', event => {
@@ -366,15 +550,36 @@ document.querySelector('.tabs').addEventListener('click', event => {
   });
 });
 
+els.planList.addEventListener('click', async event => {
+  const btn = event.target.closest('[data-delete-plan]');
+  if (!btn) return;
+  if (!confirm('确定删除该付款计划期次？已匹配的付款记录将保留但取消匹配。')) return;
+  try {
+    state.currentProject = await api(`/api/payment-plans/${btn.dataset.deletePlan}`, {
+      method: 'DELETE'
+    });
+    await loadAll(true);
+    showToast('计划期次已删除');
+  } catch (error) {
+    showToast(error.message);
+  }
+});
+
 els.projectForm.addEventListener('submit', async event => {
   event.preventDefault();
   try {
+    const plans = collectNewProjectPlans();
+    const payload = {
+      ...formData(els.projectForm),
+      paymentPlans: plans
+    };
     state.currentProject = await api('/api/projects', {
       method: 'POST',
-      body: JSON.stringify(formData(els.projectForm))
+      body: JSON.stringify(payload)
     });
     els.projectForm.reset();
     els.projectForm.classList.add('hidden');
+    state.newProjectPlans = [];
     await loadAll(true);
     showToast('项目已创建');
   } catch (error) {
@@ -426,10 +631,12 @@ els.paymentForm.addEventListener('submit', async event => {
   event.preventDefault();
   if (!state.currentProject) return;
   try {
+    const data = formData(els.paymentForm);
+    if (!data.planId) delete data.planId;
     state.currentProject = await api('/api/payments', {
       method: 'POST',
       body: JSON.stringify({
-        ...formData(els.paymentForm),
+        ...data,
         projectId: state.currentProject.id
       })
     });
@@ -437,6 +644,29 @@ els.paymentForm.addEventListener('submit', async event => {
     setDefaultDates();
     await loadAll(true);
     showToast('付款已登记');
+  } catch (error) {
+    showToast(error.message);
+  }
+});
+
+els.planForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!state.currentProject) return;
+  try {
+    const data = formData(els.planForm);
+    if (!data.stageId) delete data.stageId;
+    state.currentProject = await api('/api/payment-plans', {
+      method: 'POST',
+      body: JSON.stringify({
+        ...data,
+        projectId: state.currentProject.id
+      })
+    });
+    els.planForm.reset();
+    els.planForm.classList.add('hidden');
+    setDefaultDates();
+    await loadAll(true);
+    showToast('付款计划已新增');
   } catch (error) {
     showToast(error.message);
   }

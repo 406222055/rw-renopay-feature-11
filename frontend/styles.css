@@ -98,9 +98,18 @@ button {
 
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(130px, 1fr));
+  grid-template-columns: repeat(8, minmax(130px, 1fr));
   gap: 12px;
   margin-bottom: 18px;
+}
+
+.stat.danger {
+  border-color: #f3d4c8;
+  background: #fff8f4;
+}
+
+.stat.danger strong {
+  color: var(--warn);
 }
 
 .stat {
@@ -493,9 +502,166 @@ label {
   color: var(--warn);
 }
 
+.plan-rows {
+  display: grid;
+  gap: 8px;
+}
+
+.plan-row {
+  display: grid;
+  grid-template-columns: 70px 1fr 1fr 120px 130px 40px;
+  gap: 8px;
+  align-items: end;
+}
+
+.plan-row label {
+  font-size: 12px;
+}
+
+.plan-row .remove-btn {
+  min-height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--warn);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.plan-list {
+  display: grid;
+  gap: 10px;
+}
+
+.plan-card {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 14px;
+  background: #ffffff;
+  position: relative;
+}
+
+.plan-card.overdue {
+  border-color: #e8b5a1;
+  background: #fff8f4;
+}
+
+.plan-card.completed {
+  border-color: #c5e2d3;
+  background: #f4faf7;
+}
+
+.plan-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.plan-head h4 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.plan-head .plan-status {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.plan-status.pending {
+  background: #fff4e6;
+  color: var(--warn);
+}
+
+.plan-status.overdue {
+  background: #fde2d5;
+  color: #c0392b;
+}
+
+.plan-status.completed {
+  background: var(--soft);
+  color: var(--brand-dark);
+}
+
+.plan-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(110px, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.plan-grid div {
+  border-left: 3px solid var(--soft);
+  padding-left: 9px;
+}
+
+.plan-grid span {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.plan-grid strong {
+  display: block;
+  margin-top: 4px;
+}
+
+.plan-grid .diff-positive {
+  color: var(--warn);
+}
+
+.plan-grid .diff-zero {
+  color: var(--ok);
+}
+
+.plan-matched {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+
+.plan-matched h5 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.plan-matched .record {
+  padding: 8px 10px;
+  font-size: 13px;
+}
+
+.plan-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.plan-actions .secondary-btn,
+.plan-actions .ghost-btn {
+  min-height: 32px;
+  padding: 5px 10px;
+  font-size: 13px;
+}
+
+.unmatched-section {
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  padding: 14px;
+  background: #fbfdfb;
+}
+
 @media (max-width: 1180px) {
   .stats-grid {
-    grid-template-columns: repeat(3, minmax(130px, 1fr));
+    grid-template-columns: repeat(4, minmax(130px, 1fr));
   }
 
   .workspace {
@@ -526,7 +692,9 @@ label {
   .form-grid,
   .inline-form,
   .stage-grid,
-  .record-columns {
+  .record-columns,
+  .plan-grid,
+  .plan-row {
     grid-template-columns: 1fr;
   }
 
