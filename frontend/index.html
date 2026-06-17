@@ -60,7 +60,7 @@
               <div class="panel-head" style="margin: 14px 0 10px;">
                 <div>
                   <h3 style="margin:0;">付款计划</h3>
-                  <p style="margin:4px 0 0;color:var(--muted);font-size:13px;">按项目录入各期付款计划，实际付款将自动匹配对应期次。</p>
+                  <p style="margin:4px 0 0;color:var(--muted);font-size:13px;">每期付款计划需关联施工节点（按节点序号匹配），实际付款将自动对应到计划期次。</p>
                 </div>
                 <button type="button" id="addPlanRowBtn" class="secondary-btn">新增期次</button>
               </div>
@@ -162,7 +162,7 @@
               </div>
               <form id="planForm" class="inline-form hidden">
                 <label>期次<input name="periodNo" type="number" min="1" required placeholder="1, 2, 3..." /></label>
-                <label>关联节点<select name="stageId"><option value="">不关联具体节点</option></select></label>
+                <label>关联节点<select name="stageId" required></select></label>
                 <label>节点名称<input name="stageTitle" placeholder="如：水电验收后" /></label>
                 <label>计划金额<input name="planAmount" type="number" min="1" required placeholder="元" /></label>
                 <label>预计付款日期<input name="expectedPayDate" type="date" required /></label>

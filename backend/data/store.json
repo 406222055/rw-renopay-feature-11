@@ -1,6 +1,23 @@
 {
   "projects": [
     {
+      "id": "p-mqhlrzu8-j9v5m",
+      "code": "ZX-2026-003",
+      "name": "????-???",
+      "owner": "???",
+      "phone": "13800000000",
+      "address": "??? 8-1201",
+      "manager": "??",
+      "designer": "???",
+      "contractAmount": 200000,
+      "paidAmount": 0,
+      "startDate": "2026-06-17",
+      "expectedEndDate": "2026-09-30",
+      "status": "planned",
+      "risk": "",
+      "createdAt": "2026-06-17T05:00:53.936Z"
+    },
+    {
       "id": "p-1001",
       "code": "ZX-2026-001",
       "name": "观澜花园 12-1802 全屋翻新",
@@ -41,6 +58,7 @@
       "projectId": "p-1001",
       "periodNo": 1,
       "stageId": "s-1001-1",
+      "stageSequence": 1,
       "stageTitle": "拆改与垃圾清运",
       "planAmount": 42000,
       "expectedPayDate": "2026-06-03",
@@ -52,6 +70,7 @@
       "projectId": "p-1001",
       "periodNo": 2,
       "stageId": "s-1001-2",
+      "stageSequence": 2,
       "stageTitle": "水电隐蔽工程",
       "planAmount": 42000,
       "expectedPayDate": "2026-06-22",
@@ -63,6 +82,7 @@
       "projectId": "p-1001",
       "periodNo": 3,
       "stageId": "s-1001-3",
+      "stageSequence": 3,
       "stageTitle": "泥木基础施工",
       "planAmount": 50400,
       "expectedPayDate": "2026-07-20",
@@ -74,11 +94,48 @@
       "projectId": "p-1001",
       "periodNo": 4,
       "stageId": null,
+      "stageSequence": null,
       "stageTitle": "整体竣工验收",
       "planAmount": 33600,
       "expectedPayDate": "2026-08-30",
       "note": "竣工验收后支付尾款 20%",
       "createdAt": "2026-06-03T09:00:00.000Z"
+    },
+    {
+      "id": "pp-mqhlrzu8-l5gma",
+      "projectId": "p-mqhlrzu8-j9v5m",
+      "periodNo": 1,
+      "stageId": "s-mqhlsq84-5l9fk",
+      "stageSequence": 1,
+      "stageTitle": "????",
+      "planAmount": 50000,
+      "expectedPayDate": "2026-06-20",
+      "note": "???",
+      "createdAt": "2026-06-17T05:00:53.936Z"
+    },
+    {
+      "id": "pp-mqhlrzu8-kkuk8",
+      "projectId": "p-mqhlrzu8-j9v5m",
+      "periodNo": 2,
+      "stageId": "s-mqhltlf2-1qejt",
+      "stageSequence": 2,
+      "stageTitle": "????",
+      "planAmount": 50000,
+      "expectedPayDate": "2026-07-15",
+      "note": "???",
+      "createdAt": "2026-06-17T05:00:53.936Z"
+    },
+    {
+      "id": "pp-mqhlrzu8-zipkb",
+      "projectId": "p-mqhlrzu8-j9v5m",
+      "periodNo": 3,
+      "stageId": null,
+      "stageSequence": 3,
+      "stageTitle": "????",
+      "planAmount": 60000,
+      "expectedPayDate": "2026-08-10",
+      "note": "???",
+      "createdAt": "2026-06-17T05:00:53.936Z"
     }
   ],
   "stages": [
@@ -109,13 +166,13 @@
       "planStart": "2026-06-09",
       "planEnd": "2026-06-21",
       "amount": 42000,
-      "status": "doing",
-      "progress": 65,
-      "note": "厨房和主卫布线完成，待压力测试",
+      "status": "paid",
+      "progress": 100,
+      "note": "验收通过：无遗留问题",
       "evidence": [
         "水管走向图"
       ],
-      "updatedAt": "2026-06-15T15:00:00.000Z"
+      "updatedAt": "2026-06-17T04:58:32.144Z"
     },
     {
       "id": "s-1001-3",
@@ -166,9 +223,61 @@
         "复尺单"
       ],
       "updatedAt": "2026-06-15T18:20:00.000Z"
+    },
+    {
+      "id": "s-mqhlsq84-5l9fk",
+      "projectId": "p-mqhlrzu8-j9v5m",
+      "title": "????",
+      "sequence": 1,
+      "owner": "????",
+      "planStart": "2026-06-18",
+      "planEnd": "2026-06-25",
+      "amount": 40000,
+      "status": "planned",
+      "progress": 0,
+      "note": "",
+      "evidence": [],
+      "updatedAt": "2026-06-17T05:01:28.132Z"
+    },
+    {
+      "id": "s-mqhltlf2-1qejt",
+      "projectId": "p-mqhlrzu8-j9v5m",
+      "title": "????",
+      "sequence": 2,
+      "owner": "????",
+      "planStart": "2026-06-26",
+      "planEnd": "2026-07-10",
+      "amount": 60000,
+      "status": "accepted",
+      "progress": 100,
+      "note": "验收通过：无遗留问题",
+      "evidence": [],
+      "updatedAt": "2026-06-17T05:02:08.728Z"
     }
   ],
   "inspections": [
+    {
+      "id": "i-mqhltljs-5aplr",
+      "projectId": "p-mqhlrzu8-j9v5m",
+      "stageId": "s-mqhltlf2-1qejt",
+      "result": "passed",
+      "inspector": "???",
+      "inspectedAt": "2026-06-17",
+      "issues": "",
+      "fixDeadline": "",
+      "createdAt": "2026-06-17T05:02:08.728Z"
+    },
+    {
+      "id": "i-mqhlmiul-bq71w",
+      "projectId": "p-1001",
+      "stageId": "s-1001-2",
+      "result": "passed",
+      "inspector": "???",
+      "inspectedAt": "2026-06-17",
+      "issues": "",
+      "fixDeadline": "",
+      "createdAt": "2026-06-17T04:56:38.637Z"
+    },
     {
       "id": "i-1001",
       "projectId": "p-1001",
@@ -193,6 +302,32 @@
     }
   ],
   "payments": [
+    {
+      "id": "pay-mqhloyfk-z8lxa",
+      "projectId": "p-1001",
+      "stageId": "s-1001-2",
+      "planId": "pp-1001-2",
+      "type": "???",
+      "amount": 22000,
+      "payer": "???",
+      "paidAt": "2026-06-17",
+      "method": "????",
+      "note": "?????",
+      "createdAt": "2026-06-17T04:58:32.144Z"
+    },
+    {
+      "id": "pay-mqhlmx4w-oxh9y",
+      "projectId": "p-1001",
+      "stageId": "s-1001-2",
+      "planId": "pp-1001-2",
+      "type": "???",
+      "amount": 20000,
+      "payer": "???",
+      "paidAt": "2026-06-17",
+      "method": "????",
+      "note": "????????????",
+      "createdAt": "2026-06-17T04:56:57.152Z"
+    },
     {
       "id": "pay-1001",
       "projectId": "p-1001",
@@ -221,6 +356,48 @@
     }
   ],
   "activities": [
+    {
+      "id": "act-mqhltljs-9eina",
+      "projectId": "p-mqhlrzu8-j9v5m",
+      "text": "????验收通过",
+      "createdAt": "2026-06-17T05:02:08.728Z"
+    },
+    {
+      "id": "act-mqhltlf2-648p5",
+      "projectId": "p-mqhlrzu8-j9v5m",
+      "text": "新增施工节点：????",
+      "createdAt": "2026-06-17T05:02:08.558Z"
+    },
+    {
+      "id": "act-mqhlsq84-5vgt4",
+      "projectId": "p-mqhlrzu8-j9v5m",
+      "text": "新增施工节点：????",
+      "createdAt": "2026-06-17T05:01:28.132Z"
+    },
+    {
+      "id": "act-mqhlrzu8-6k7d4",
+      "projectId": "p-mqhlrzu8-j9v5m",
+      "text": "新建项目：????-???",
+      "createdAt": "2026-06-17T05:00:53.936Z"
+    },
+    {
+      "id": "act-mqhloyfk-ruw5b",
+      "projectId": "p-1001",
+      "text": "登记付款 22000 元：水电隐蔽工程（匹配第2期）",
+      "createdAt": "2026-06-17T04:58:32.144Z"
+    },
+    {
+      "id": "act-mqhlmx4w-vukf4",
+      "projectId": "p-1001",
+      "text": "登记付款 20000 元：水电隐蔽工程（匹配第2期）",
+      "createdAt": "2026-06-17T04:56:57.152Z"
+    },
+    {
+      "id": "act-mqhlmiul-kzwk6",
+      "projectId": "p-1001",
+      "text": "水电隐蔽工程验收通过",
+      "createdAt": "2026-06-17T04:56:38.637Z"
+    },
     {
       "id": "a-1001",
       "projectId": "p-1002",

@@ -263,8 +263,12 @@ function renderSelectOptions(project) {
 
 function renderPlanFormOptions(project) {
   const allStages = project.stages;
+  if (!allStages.length) {
+    els.planForm.stageId.innerHTML = '<option value="">请先在"施工节点"Tab 添加节点</option>';
+    return;
+  }
   const stageOptions = allStages.map(stage => `<option value="${stage.id}">${stage.sequence}. ${escapeHtml(stage.title)}</option>`).join('');
-  els.planForm.stageId.innerHTML = '<option value="">不关联具体节点</option>' + stageOptions;
+  els.planForm.stageId.innerHTML = stageOptions;
 }
 
 function renderRecords(project) {
@@ -309,22 +313,32 @@ function renderPlanList(project) {
   } else {
     els.planList.innerHTML = plans.map(plan => {
       const statusClass = plan.isCompleted ? 'completed' : (plan.isOverdue ? 'overdue' : 'pending');
-      const statusText = plan.isCompleted ? '已完成' : (plan.isOverdue ? '已逾期' : '待付款');
+      const statusText = plan.isCompleted ? '已完成 ✓' : (plan.isOverdue ? '已逾期 ⚠' : '待付款');
       const diffClass = plan.difference > 0 ? 'diff-positive' : 'diff-zero';
+      const stageLabel = plan.stageId
+        ? `第${plan.stageSequence || '?'}节点 · ${escapeHtml(plan.stageTitle || '未命名')}`
+        : (plan.stageSequence ? `第${plan.stageSequence}节点 · ${escapeHtml(plan.stageTitle || '待关联')}` : escapeHtml(plan.stageTitle || '未关联节点'));
+      const progressPercent = plan.planAmount > 0
+        ? Math.min(100, Math.round((plan.actualPaid / plan.planAmount) * 100))
+        : 0;
       return `
         <article class="plan-card ${statusClass}">
           <div class="plan-head">
             <div>
               <h4>第${plan.periodNo}期 · ${escapeHtml(plan.stageTitle || '未关联节点')}</h4>
-              <p style="margin:4px 0 0;color:var(--muted);font-size:13px;">${escapeHtml(plan.note || '无备注')}</p>
+              <p style="margin:4px 0 0;color:var(--muted);font-size:13px;">关联节点：${stageLabel}</p>
+              <p style="margin:2px 0 0;color:var(--muted);font-size:13px;">${escapeHtml(plan.note || '无备注')}</p>
             </div>
             <span class="plan-status ${statusClass}">${statusText}</span>
           </div>
+          <div style="height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:8px 0;">
+            <div style="height:100%;width:${progressPercent}%;background:${plan.isCompleted ? 'var(--success)' : (plan.isOverdue ? 'var(--danger)' : 'var(--primary)')};transition:width .3s;"></div>
+          </div>
           <div class="plan-grid">
-            <div><span>关联节点</span><strong>${escapeHtml(plan.stageTitle || '不关联')}</strong></div>
             <div><span>计划金额</span><strong>${yuan(plan.planAmount)} 元</strong></div>
             <div><span>已付款</span><strong>${yuan(plan.actualPaid)} 元</strong></div>
             <div><span>差额</span><strong class="${diffClass}">${yuan(plan.difference)} 元</strong></div>
+            <div><span>完成进度</span><strong>${progressPercent}%</strong></div>
             <div><span>预计付款</span><strong>${plan.isOverdue ? `<span class="danger">${dateText(plan.expectedPayDate)}</span>` : dateText(plan.expectedPayDate)}</strong></div>
           </div>
           ${plan.matchedPayments && plan.matchedPayments.length ? `
@@ -342,7 +356,7 @@ function renderPlanList(project) {
             </div>
           ` : ''}
           <div class="plan-actions">
-            <button class="ghost-btn" data-delete-plan="${plan.id}">删除</button>
+            ${!plan.isCompleted ? `<button class="ghost-btn" data-delete-plan="${plan.id}">删除</button>` : ''}
           </div>
         </article>
       `;
@@ -378,19 +392,19 @@ function renderNewProjectPlanRows() {
   els.planRows.innerHTML = state.newProjectPlans.map((plan, idx) => `
     <div class="plan-row" data-plan-idx="${idx}">
       <label>期次
-        <input type="number" min="1" name="periodNo" value="${plan.periodNo}" placeholder="期次" />
+        <input type="number" min="1" name="periodNo" value="${plan.periodNo}" placeholder="期次" required />
       </label>
-      <label>节点/事项名称
-        <input type="text" name="stageTitle" value="${escapeHtml(plan.stageTitle || '')}" placeholder="如：水电验收后" />
+      <label>节点序号
+        <input type="number" min="1" name="stageSequence" value="${plan.stageSequence || ''}" placeholder="对应第几个节点" />
       </label>
-      <label>备注
-        <input type="text" name="note" value="${escapeHtml(plan.note || '')}" placeholder="付款条件说明" />
+      <label>节点名称
+        <input type="text" name="stageTitle" value="${escapeHtml(plan.stageTitle || '')}" placeholder="如：水电验收后" required />
       </label>
       <label>计划金额
-        <input type="number" min="1" name="planAmount" value="${plan.planAmount || ''}" placeholder="元" />
+        <input type="number" min="1" name="planAmount" value="${plan.planAmount || ''}" placeholder="元" required />
       </label>
       <label>预计付款日期
-        <input type="date" name="expectedPayDate" value="${plan.expectedPayDate || ''}" />
+        <input type="date" name="expectedPayDate" value="${plan.expectedPayDate || ''}" required />
       </label>
       <button type="button" class="remove-btn" data-remove-plan="${idx}">×</button>
     </div>
@@ -400,22 +414,41 @@ function renderNewProjectPlanRows() {
 function collectNewProjectPlans() {
   const rows = els.planRows.querySelectorAll('.plan-row');
   const collected = [];
-  rows.forEach(row => {
+  const errors = [];
+  rows.forEach((row, idx) => {
     const inputs = row.querySelectorAll('input');
     const data = {};
     inputs.forEach(input => {
       data[input.name] = input.value;
     });
-    if (data.planAmount && data.expectedPayDate) {
-      collected.push({
-        periodNo: Number(data.periodNo) || collected.length + 1,
-        stageTitle: data.stageTitle || '',
-        note: data.note || '',
-        planAmount: Number(data.planAmount),
-        expectedPayDate: data.expectedPayDate
-      });
+    if (!data.periodNo || !data.stageTitle || !data.planAmount || !data.expectedPayDate) {
+      errors.push(`第${idx + 1}行计划缺少必填项`);
+      return;
     }
+    if (Number(data.planAmount) <= 0) {
+      errors.push(`第${idx + 1}行计划金额必须大于 0`);
+      return;
+    }
+    const plan = {
+      periodNo: Number(data.periodNo) || collected.length + 1,
+      stageTitle: data.stageTitle.trim(),
+      planAmount: Number(data.planAmount),
+      expectedPayDate: data.expectedPayDate,
+      note: data.note || ''
+    };
+    if (data.stageSequence && Number(data.stageSequence) > 0) {
+      plan.stageSequence = Number(data.stageSequence);
+    }
+    collected.push(plan);
   });
+  if (errors.length) {
+    throw new Error(errors.join('；'));
+  }
+  const periodNos = collected.map(p => p.periodNo);
+  const duplicate = periodNos.find((n, i) => periodNos.indexOf(n) !== i);
+  if (duplicate) {
+    throw new Error(`付款计划存在重复期次：第${duplicate}期`);
+  }
   return collected;
 }
 
@@ -457,7 +490,7 @@ document.querySelector('#refreshBtn').addEventListener('click', () => {
 document.querySelector('#newProjectToggle').addEventListener('click', () => {
   els.projectForm.classList.toggle('hidden');
   state.newProjectPlans = [
-    { periodNo: 1, stageTitle: '首期款（合同签订）', planAmount: '', expectedPayDate: '', note: '' }
+    { periodNo: 1, stageSequence: 1, stageTitle: '拆改与垃圾清运', planAmount: '', expectedPayDate: '', note: '' }
   ];
   renderNewProjectPlanRows();
   setDefaultDates();
@@ -473,13 +506,16 @@ document.querySelector('#stageToggle').addEventListener('click', () => {
 });
 
 document.querySelector('#planToggle').addEventListener('click', () => {
+  const project = state.currentProject;
+  if (!project) return;
+  if (!project.stages || !project.stages.length) {
+    showToast('请先在"施工节点"Tab 添加节点后再创建付款计划');
+    return;
+  }
   els.planForm.classList.toggle('hidden');
   if (!els.planForm.classList.contains('hidden')) {
-    const project = state.currentProject;
-    if (project) {
-      const nextNo = (project.paymentPlans || []).length + 1;
-      els.planForm.periodNo.value = nextNo;
-    }
+    const nextNo = (project.paymentPlans || []).length + 1;
+    els.planForm.periodNo.value = nextNo;
     setDefaultDates();
   }
 });
@@ -488,13 +524,13 @@ els.addPlanRowBtn.addEventListener('click', () => {
   const nextNo = state.newProjectPlans.length + 1;
   state.newProjectPlans.push({
     periodNo: nextNo,
+    stageSequence: nextNo,
     stageTitle: '',
     planAmount: '',
     expectedPayDate: '',
     note: ''
   });
   renderNewProjectPlanRows();
-  setDefaultDates();
 });
 
 els.planRows.addEventListener('click', event => {
@@ -568,7 +604,13 @@ els.planList.addEventListener('click', async event => {
 els.projectForm.addEventListener('submit', async event => {
   event.preventDefault();
   try {
-    const plans = collectNewProjectPlans();
+    let plans = [];
+    try {
+      plans = collectNewProjectPlans();
+    } catch (err) {
+      showToast(err.message);
+      return;
+    }
     const payload = {
       ...formData(els.projectForm),
       paymentPlans: plans

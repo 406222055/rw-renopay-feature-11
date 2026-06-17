@@ -71,6 +71,7 @@ const seed = {
       projectId: 'p-1001',
       periodNo: 1,
       stageId: 's-1001-1',
+      stageSequence: 1,
       stageTitle: '拆改与垃圾清运',
       planAmount: 42000,
       expectedPayDate: '2026-06-03',
@@ -82,6 +83,7 @@ const seed = {
       projectId: 'p-1001',
       periodNo: 2,
       stageId: 's-1001-2',
+      stageSequence: 2,
       stageTitle: '水电隐蔽工程',
       planAmount: 42000,
       expectedPayDate: '2026-06-22',
@@ -93,6 +95,7 @@ const seed = {
       projectId: 'p-1001',
       periodNo: 3,
       stageId: 's-1001-3',
+      stageSequence: 3,
       stageTitle: '泥木基础施工',
       planAmount: 50400,
       expectedPayDate: '2026-07-20',
@@ -104,6 +107,7 @@ const seed = {
       projectId: 'p-1001',
       periodNo: 4,
       stageId: null,
+      stageSequence: null,
       stageTitle: '整体竣工验收',
       planAmount: 33600,
       expectedPayDate: '2026-08-30',
@@ -474,15 +478,23 @@ function validatePayment(payload) {
   return '';
 }
 
-function validatePaymentPlan(payload) {
-  const required = ['projectId', 'periodNo', 'planAmount', 'expectedPayDate'];
-  const missing = required.filter(key => {
-    if (key === 'stageId') return false;
-    return normalizeText(payload[key]) === '';
-  });
+function yuan(value) {
+  return Number(value || 0).toLocaleString('zh-CN');
+}
+
+function validatePaymentPlan(payload, { requireStageId = false } = {}) {
+  const required = ['periodNo', 'planAmount', 'expectedPayDate', 'stageTitle'];
+  if (payload.projectId) required.push('projectId');
+  if (requireStageId) required.push('stageId');
+  const missing = required.filter(key => normalizeText(payload[key]) === '' && payload[key] !== 0);
   if (missing.length) return `缺少必填字段：${missing.join(', ')}`;
   if (money(payload.planAmount) <= 0) return '计划金额必须大于 0';
   if (!Number.isFinite(Number(payload.periodNo)) || Number(payload.periodNo) < 1) return '期次必须为正整数';
+  if (payload.stageSequence !== undefined && payload.stageSequence !== null && payload.stageSequence !== '') {
+    if (!Number.isFinite(Number(payload.stageSequence)) || Number(payload.stageSequence) < 1) {
+      return '节点序号必须为正整数';
+    }
+  }
   return '';
 }
 
@@ -544,15 +556,26 @@ async function handleApi(req, res, url) {
     store.projects.unshift(project);
 
     if (Array.isArray(payload.paymentPlans) && payload.paymentPlans.length > 0) {
+      for (const plan of payload.paymentPlans) {
+        const planError = validatePaymentPlan(plan, { requireStageId: false });
+        if (planError) return send(res, 400, { error: `付款计划第${plan.periodNo || '?'}期：${planError}` });
+      }
+      const periodNos = payload.paymentPlans.map(p => Number(p.periodNo));
+      const duplicate = periodNos.find((n, i) => periodNos.indexOf(n) !== i);
+      if (duplicate) return send(res, 400, { error: `付款计划存在重复期次：第${duplicate}期` });
       if (!store.paymentPlans) store.paymentPlans = [];
       payload.paymentPlans.forEach((plan, idx) => {
-        const stage = store.stages.find(s => s.id === plan.stageId && s.projectId === project.id);
+        const seq = Number(plan.stageSequence);
+        const stage = store.stages.find(s => s.projectId === project.id && s.sequence === seq);
+        const stageById = store.stages.find(s => s.id === plan.stageId && s.projectId === project.id);
+        const matchedStage = stage || stageById;
         store.paymentPlans.push({
           id: createId('pp'),
           projectId: project.id,
           periodNo: Number(plan.periodNo) || idx + 1,
-          stageId: normalizeText(plan.stageId) || null,
-          stageTitle: normalizeText(plan.stageTitle) || (stage ? stage.title : ''),
+          stageId: matchedStage ? matchedStage.id : (normalizeText(plan.stageId) || null),
+          stageSequence: seq > 0 ? seq : null,
+          stageTitle: normalizeText(plan.stageTitle) || (matchedStage ? matchedStage.title : ''),
           planAmount: money(plan.planAmount),
           expectedPayDate: normalizeText(plan.expectedPayDate),
           note: normalizeText(plan.note),
@@ -577,18 +600,22 @@ async function handleApi(req, res, url) {
 
   if (method === 'POST' && url.pathname === '/api/payment-plans') {
     const payload = await readBody(req);
-    const error = validatePaymentPlan(payload);
+    const error = validatePaymentPlan(payload, { requireStageId: true });
     if (error) return send(res, 400, { error });
     const project = store.projects.find(item => item.id === payload.projectId);
     if (!project) return send(res, 404, { error: '项目不存在' });
+    const stage = store.stages.find(s => s.id === payload.stageId && s.projectId === payload.projectId);
+    if (!stage) return send(res, 400, { error: '关联的施工节点不存在' });
     if (!store.paymentPlans) store.paymentPlans = [];
-    const stage = payload.stageId ? store.stages.find(s => s.id === payload.stageId && s.projectId === payload.projectId) : null;
+    const duplicate = store.paymentPlans.find(p => p.projectId === payload.projectId && Number(p.periodNo) === Number(payload.periodNo));
+    if (duplicate) return send(res, 400, { error: `已存在第${payload.periodNo}期计划` });
     const plan = {
       id: createId('pp'),
       projectId: project.id,
       periodNo: Number(payload.periodNo),
       stageId: normalizeText(payload.stageId) || null,
-      stageTitle: normalizeText(payload.stageTitle) || (stage ? stage.title : ''),
+      stageSequence: stage ? stage.sequence : (Number(payload.stageSequence) || null),
+      stageTitle: normalizeText(payload.stageTitle) || stage.title,
       planAmount: money(payload.planAmount),
       expectedPayDate: normalizeText(payload.expectedPayDate),
       note: normalizeText(payload.note),
@@ -611,8 +638,14 @@ async function handleApi(req, res, url) {
       plan.stageId = normalizeText(payload.stageId) || null;
       if (plan.stageId) {
         const stage = store.stages.find(s => s.id === plan.stageId && s.projectId === plan.projectId);
-        if (stage) plan.stageTitle = stage.title;
+        if (stage) {
+          plan.stageTitle = stage.title;
+          plan.stageSequence = stage.sequence;
+        }
       }
+    }
+    if (payload.stageSequence !== undefined) {
+      plan.stageSequence = Number(payload.stageSequence) || null;
     }
     if (payload.stageTitle !== undefined) plan.stageTitle = normalizeText(payload.stageTitle);
     if (payload.planAmount !== undefined) plan.planAmount = money(payload.planAmount);
@@ -664,6 +697,20 @@ async function handleApi(req, res, url) {
       updatedAt: new Date().toISOString()
     };
     store.stages.push(stage);
+
+    if (store.paymentPlans && store.paymentPlans.length > 0) {
+      store.paymentPlans.forEach(plan => {
+        if (plan.projectId === project.id && !plan.stageId) {
+          if (plan.stageSequence === stage.sequence) {
+            plan.stageId = stage.id;
+            if (!plan.stageTitle) plan.stageTitle = stage.title;
+          } else if (!plan.stageSequence && plan.stageTitle === stage.title) {
+            plan.stageId = stage.id;
+          }
+        }
+      });
+    }
+
     addActivity(store, project.id, `新增施工节点：${stage.title}`);
     writeStore(store);
     send(res, 201, projectDto(store, project));
@@ -747,31 +794,70 @@ async function handleApi(req, res, url) {
       .filter(item => item.stageId === stage.id)
       .reduce((sum, item) => sum + money(item.amount), 0);
     if (paidForStage + money(payload.amount) > money(stage.amount)) {
-      return send(res, 409, { error: '付款金额超过该节点可付金额' });
+      return send(res, 409, { error: `付款金额超过该节点可付金额（剩余 ${yuan(money(stage.amount) - paidForStage)} 元）` });
     }
 
+    if (!store.paymentPlans) store.paymentPlans = [];
+
     let planId = normalizeText(payload.planId) || null;
-    if (!planId && !store.paymentPlans) store.paymentPlans = [];
-    if (!planId && store.paymentPlans) {
-      const candidatePlans = store.paymentPlans.filter(p =>
-        p.projectId === project.id &&
-        (!p.stageId || p.stageId === stage.id) &&
-        store.payments.filter(pay => pay.planId === p.id)
-          .reduce((sum, pay) => sum + money(pay.amount), 0) < money(p.planAmount)
+    const projectPlans = store.paymentPlans.filter(p => p.projectId === project.id);
+
+    const calcPlanRemaining = plan => {
+      const paid = store.payments.filter(pay => pay.planId === plan.id)
+        .reduce((sum, pay) => sum + money(pay.amount), 0);
+      return money(plan.planAmount) - paid;
+    };
+
+    const formatPlanCandidates = plans => plans
+      .map(p => `第${p.periodNo}期 · ${p.stageTitle || '未命名'}（剩余 ${yuan(calcPlanRemaining(p))} 元）`)
+      .join('、');
+
+    if (!planId && projectPlans.length > 0) {
+      const pendingPlans = projectPlans.filter(p => calcPlanRemaining(p) > 0);
+      const stageIdMatch = pendingPlans.filter(p => p.stageId === stage.id);
+      const seqMatch = pendingPlans.filter(p =>
+        !p.stageId && p.stageSequence && p.stageSequence === stage.sequence
       );
+      const titleMatch = pendingPlans.filter(p =>
+        !p.stageId && (!p.stageSequence || p.stageSequence !== stage.sequence) &&
+        p.stageTitle && p.stageTitle === stage.title
+      );
+
+      let candidatePlans = [];
+      let matchBasis = '';
+      if (stageIdMatch.length > 0) {
+        candidatePlans = stageIdMatch;
+        matchBasis = '节点ID';
+      } else if (seqMatch.length > 0) {
+        candidatePlans = seqMatch;
+        matchBasis = '节点序号';
+      } else if (titleMatch.length > 0) {
+        candidatePlans = titleMatch;
+        matchBasis = '节点名称';
+      }
+
+      if (candidatePlans.length > 1) {
+        return send(res, 409, {
+          error: `根据${matchBasis}匹配到 ${candidatePlans.length} 个待付款计划期次，请手动选择匹配的期次：${formatPlanCandidates(candidatePlans)}`
+        });
+      }
       if (candidatePlans.length === 1) {
         planId = candidatePlans[0].id;
       }
     }
-    if (planId && store.paymentPlans) {
+
+    if (planId) {
       const plan = store.paymentPlans.find(p => p.id === planId);
-      if (plan) {
-        const planPaid = store.payments
-          .filter(pay => pay.planId === plan.id)
-          .reduce((sum, pay) => sum + money(pay.amount), 0);
-        if (planPaid + money(payload.amount) > money(plan.planAmount)) {
-          return send(res, 409, { error: `付款金额超过该计划期次可付金额（剩余 ${yuan(money(plan.planAmount) - planPaid)} 元）` });
-        }
+      if (!plan) return send(res, 400, { error: '所选计划期次不存在' });
+      if (plan.projectId !== project.id) return send(res, 400, { error: '计划期次不属于当前项目' });
+      const remaining = calcPlanRemaining(plan);
+      if (remaining <= 0) {
+        return send(res, 409, { error: `第${plan.periodNo}期（${plan.stageTitle || ''}）计划已付足 ${yuan(plan.planAmount)} 元，请选择其他期次` });
+      }
+      if (money(payload.amount) > remaining) {
+        return send(res, 409, {
+          error: `第${plan.periodNo}期（${plan.stageTitle || ''}）计划剩余 ${yuan(remaining)} 元，本次付款 ${yuan(payload.amount)} 元超出计划 ${yuan(money(payload.amount) - remaining)} 元。请减少付款金额或选择其他计划期次。`
+        });
       }
     }
 

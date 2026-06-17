@@ -509,7 +509,7 @@ label {
 
 .plan-row {
   display: grid;
-  grid-template-columns: 70px 1fr 1fr 120px 130px 40px;
+  grid-template-columns: 70px 90px 1fr 120px 130px 40px;
   gap: 8px;
   align-items: end;
 }
